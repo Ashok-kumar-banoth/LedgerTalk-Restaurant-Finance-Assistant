@@ -1,0 +1,1 @@
+{"name":"restaurant-finance-assistant","version":"1.0.0","private":true,"type":"module","scripts":{"test":"node --test","start":"node server.mjs","telegram":"node telegram.mjs","ask":"node cli.mjs"},"engines":{"node":">=20"}}

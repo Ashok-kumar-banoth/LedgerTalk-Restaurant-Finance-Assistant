@@ -1,0 +1,8 @@
+.env
+.env.*
+*.xlsx
+node_modules/
+dist/
+__pycache__/
+*.pyc
+data/finance.json

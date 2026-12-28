@@ -1,12 +1,10 @@
-# LedgerTalk — Conversational Restaurant Finance Assistant
+﻿# LedgerTalk â€” Conversational Restaurant Finance Assistant
 
-A read-only finance assistant for the Namma Oota Kitchens dummy workbook (September–November 2026). Ask questions in plain English; answers are calculated on demand from transaction rows, not prewritten reports.
+A read-only finance assistant for the Namma Oota Kitchens dummy workbook (Septemberâ€“November 2026). Ask questions in plain English; answers are calculated on demand from transaction rows, not prewritten reports.
 
-**[Try the live web demo](https://ledgertalk-restaurant-finance-ashok.darkcorn3.chatgpt.site/)** · **[Original 13-sheet workbook](https://docs.google.com/spreadsheets/d/17kQmGAKML2g-cF11Wo2IU6lMLb4tf30anKvZeFzTJ9I/edit)**
+**[Try the live web demo](https://ledgertalk-restaurant-finance-ashok.darkcorn3.chatgpt.site/)** Â· **[Original 13-sheet workbook](https://docs.google.com/spreadsheets/d/17kQmGAKML2g-cF11Wo2IU6lMLb4tf30anKvZeFzTJ9I/edit)**
 
 ## Run it
-
-If viewing the GitHub repository, download and extract **LedgerTalk-Source.zip** first. The archive contains the full folder structure and code.
 
 Requires Node.js 20+ (tested with Node 24) and Python for workbook ingestion. The public repository contains code, not the dataset. Download the original workbook as .xlsx, then regenerate the data using the commands below. No npm dependencies or LLM/API credentials for web or CLI.
 
@@ -68,20 +66,20 @@ This implementation is deliberately a small, constrained conversational reportin
 
 | Question | Verified result |
 | --- | --- |
-| How much did Zomato pay us in October, and does it match our sales? | ₹23,00,066.65 bank credits vs ₹28,83,611.00 POS net sales. Different timing and deductions; ₹1,20,126.12 expected-cohort gap. |
-| Which vendors haven't we paid, and how much do we owe them? | ₹42,11,215.50 across 41 vendors / 68 invoices. |
-| Which outlet did best last month? | Koramangala, ₹24,01,319.00 November net sales. |
-| Compare Zomato payouts to sales for each outlet in October. Which gap is biggest? | Whitefield, ₹1,28,473.27 raw sales less bank credits (not automatically unpaid money). |
-| Which vendors are overdue, and what happens to cash if we pay them all this week? | ₹18,60,082.70 overdue; hypothetical cash ₹1,73,04,949.25. |
+| How much did Zomato pay us in October, and does it match our sales? | â‚¹23,00,066.65 bank credits vs â‚¹28,83,611.00 POS net sales. Different timing and deductions; â‚¹1,20,126.12 expected-cohort gap. |
+| Which vendors haven't we paid, and how much do we owe them? | â‚¹42,11,215.50 across 41 vendors / 68 invoices. |
+| Which outlet did best last month? | Koramangala, â‚¹24,01,319.00 November net sales. |
+| Compare Zomato payouts to sales for each outlet in October. Which gap is biggest? | Whitefield, â‚¹1,28,473.27 raw sales less bank credits (not automatically unpaid money). |
+| Which vendors are overdue, and what happens to cash if we pay them all this week? | â‚¹18,60,082.70 overdue; hypothetical cash â‚¹1,73,04,949.25. |
 | What about Swiggy? | Try immediately after Zomato October; retains month and payout intent. |
 | What about Whitefield? | Try after payout question; retains aggregator and period, filters outlet. |
-| Pending aggregator payouts | ₹11,18,173.11 not received; ₹15,710.00 short receipts. |
-| Catering receivables | ₹14,20,172.60 outstanding. |
+| Pending aggregator payouts | â‚¹11,18,173.11 not received; â‚¹15,710.00 short receipts. |
+| Catering receivables | â‚¹14,20,172.60 outstanding. |
 | Bank balance November / Petty cash October / Cash UPI variance September / Purchase invoices | Computed from relevant source transactions. |
 
 ## Why sales and payout numbers differ
 
-October Zomato POS sales = ₹28,83,611.00. Bank credits by transaction date = ₹23,00,066.65. Weekly settlements span month boundaries. The October payout-date cohort contains ₹32,27,579.00 order net sales, independently matched to the same POS dates and outlets. Deduct ₹8,07,386.23 commission, GST on commission, penalty, ads and TDS to get ₹24,20,192.77 expected. Recorded and UTR-linked October receipts both equal ₹23,00,066.65. Actual cohort short receipts = ₹1,200.00; blank/unreceived = ₹1,18,926.12. The ₹5,83,544.35 raw sales-minus-bank difference combines timing, fees and missing receipts; do not call it debt.
+October Zomato POS sales = â‚¹28,83,611.00. Bank credits by transaction date = â‚¹23,00,066.65. Weekly settlements span month boundaries. The October payout-date cohort contains â‚¹32,27,579.00 order net sales, independently matched to the same POS dates and outlets. Deduct â‚¹8,07,386.23 commission, GST on commission, penalty, ads and TDS to get â‚¹24,20,192.77 expected. Recorded and UTR-linked October receipts both equal â‚¹23,00,066.65. Actual cohort short receipts = â‚¹1,200.00; blank/unreceived = â‚¹1,18,926.12. The â‚¹5,83,544.35 raw sales-minus-bank difference combines timing, fees and missing receipts; do not call it debt.
 
 During ingestion, bank reconciliation links exact UTR suffix/reference matches to opaque settlement-row keys. At query time it requires a unique linked bank row and checks the amount; no amount-only guesses. Blank receipt cells stay null rather than becoming inferred payments.
 
@@ -108,7 +106,7 @@ npm test
 
 ## Assumptions and limits
 
-- The source is a fixed dummy workbook, Sep 1–Nov 30, 2026; it is not a live bank feed. "Last month" resolves to November 2026 for this December assignment. Vendor/catering snapshots are as of Nov 30; due before Nov 30 is overdue. Earlier historical balance snapshots cannot be reliably reconstructed from invoice balances alone.
+- The source is a fixed dummy workbook, Sep 1â€“Nov 30, 2026; it is not a live bank feed. "Last month" resolves to November 2026 for this December assignment. Vendor/catering snapshots are as of Nov 30; due before Nov 30 is overdue. Earlier historical balance snapshots cannot be reliably reconstructed from invoice balances alone.
 - "Best outlet" means highest net sales excluding GST, not profit. Central kitchen and canteen purchases are included in vendor totals but are not sales outlets.
 - Cash scenario uses the workbook closing bank balance, not cash on hand, and assumes no intervening transactions. No payment is initiated.
 - The input is text, not speech or calls. Adapted to Telegram text via the official API; actual Telegram live test requires a private token. Web demo is already public. Chat memory is ephemeral, isolated per conversation; no persistent PII or external AI service. For real customer data deploy behind authentication, keep data server-side, use verified tenant-scoped data and never publish sensitive financial files.
@@ -117,4 +115,5 @@ npm test
 
 ## Submission
 
-The public web demo above was deployed and three required queries were manually verified in the browser. Telegram message handling is tested through a simulated update; complete an actual Telegram conversation and screen recording before emailing the hiring team. 
+The public web demo above was deployed and three required queries were manually verified in the browser. Live Telegram testing was completed successfully on December 28, 2026. The bot is available at https://t.me/LedgerTalkAshokBot while its polling process is running. 
+
