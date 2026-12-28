@@ -1,7 +1,8 @@
 // Exact arithmetic in integer paise. Each answer is computed from transaction rows.
 const months=['January','February','March','April','May','June','July','August','September','October','November','December'];
 export const sum=(rows,key)=>rows.reduce((a,r)=>a+(typeof key==='function'?key(r):r[key]??0),0);
-export const inr=n=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',minimumFractionDigits:2,maximumFractionDigits:2}).format(n/100);
+const currency=new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',minimumFractionDigits:2,maximumFractionDigits:2});
+export const inr=n=>currency.format(n/100);
 const monthName=m=>months[+m.slice(5)-1]+' '+m.slice(0,4);
 const titlePeriod=m=>m==='all'?'Sep–Nov 2026':monthName(m);
 const filtered=(rows,m,key='date')=>rows.filter(r=>m==='all'||r[key]?.startsWith(m));
@@ -14,6 +15,7 @@ const rank=(rows,key,metric)=>Object.entries(group(rows,key)).map(([name,rs])=>(
 const isMonth=q=>months.findIndex(m=>new RegExp('\\b'+m.toLowerCase().slice(0,3)+'(?:'+m.toLowerCase().slice(3)+')?\\b').test(q));
 function parse(q,d,prior={}){
   const x=norm(q);
+  if(/\b\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{1,2}\b|\b\d{1,2}[/-]\d{1,2}[/-]20\d{2}\b|\byesterday\b/.test(x)||/\d{4}-\d{2}-\d{2}|\b\d{1,2}[/-]\d{1,2}[/-](?:20)?\d{2}\b/.test(q))return {error:'I support monthly or whole-workbook totals, not arbitrary dates. Please specify September, October, November, or all months.'};
   if(/\b(profit|margin|ebitda|forecast|predict|salary|salaries|rent|tax liability)\b/.test(x))return {error:'That metric is not implemented with sufficient source evidence. Ask about net sales, bank cash, payouts or vendor balances instead.'};
   const mi=isMonth(x);
   const year=x.match(/\b20\d\d\b/)?.[0];
@@ -24,18 +26,22 @@ function parse(q,d,prior={}){
   if(mi>=0&&months.filter(m=>new RegExp('\\b'+m.toLowerCase().slice(0,3)+'(?:'+m.toLowerCase().slice(3)+')?\\b').test(x)).length>1&&!/sep to nov|september to november/.test(x))return {error:'Please ask about one month at a time, or say “all months”.'};
   if(year&&year!=='2026')return {error:'The workbook covers September–November 2026 only.'};
   const aliases={'indira nagar':'Indiranagar','malleswaram':'Malleshwaram','kormangala':'Koramangala','hsr':'HSR Layout','electronic city':'Electronic City','e-city':'Electronic City','central kitchen':'Central Kitchen - Bommasandra','staff canteen':'Staff Canteen (CK)'};
-  let outlet=d.outlets.find(o=>x.includes(o.name.toLowerCase())||x.includes(o.code.toLowerCase()))?.name;
-  outlet??=Object.entries(aliases).find(([k])=>x.includes(k))?.[1];
-  const aggregator=/\bzomato\b/.test(x)?'Zomato':/\bswiggy\b/.test(x)?'Swiggy':undefined;
+  const outlets=new Set(d.outlets.filter(o=>x.includes(o.name.toLowerCase())||x.includes(o.code.toLowerCase())).map(o=>o.name));
+  for(const [alias,name] of Object.entries(aliases))if(x.includes(alias))outlets.add(name);
+  if(outlets.size>1)return {error:'Please select one outlet, or ask for a breakdown by all outlets.'};
+  const outlet=[...outlets][0];
+  const z=/\bzomato\b/.test(x), s=/\bswiggy\b/.test(x);
+  if(z&&s)return {error:'Please ask about Zomato or Swiggy individually, or say “aggregator payouts” for the combined total.'};
+  const aggregator=z?'Zomato':s?'Swiggy':undefined;
   const channel=aggregator??(/dine-in|dine in/.test(x)?'Dine-in':/takeaway/.test(x)?'Takeaway':/catering/.test(x)?'Catering':undefined);
   let intent;
   if(/data quality|messy|audit|anomal|missing.*ref|check.*data/.test(x))intent='audit';
-  else if(/overdue|unpaid|haven.t we paid|owe|payables|outstanding.*vendor|vendors.*paid|vendor.*due|which vendors/.test(x)&&!/catering/.test(x))intent=/cash|pay them|pay all|this week|if we pay/.test(x)?'cash_scenario':'vendors';
+  else if(/(?:pending|unreceived|not received|outstanding|owed|owe us).*?(?:aggregator|zomato|swiggy)|(?:aggregator|zomato|swiggy).*?(?:pending|unreceived|not received|owe us)/.test(x))intent='pending';
+  else if(/overdue|unpaid|haven.t we paid|owe|payables|outstanding.*vendor|vendors.*paid|vendor.*due|which vendors/.test(x)&&!/catering|owe us|customer/.test(x))intent=/cash|pay them|pay all|this week|if we pay/.test(x)?'cash_scenario':'vendors';
   else if(/catering/.test(x)&&/receiv|unpaid|outstanding|due|invoice/.test(x))intent='catering';
   else if(/variance|cash.*upi.*difference|shortage|cash mismatch|upi mismatch/.test(x))intent='variance';
   else if(/petty cash|petty expense/.test(x))intent='petty';
   else if(/purchase|vendor spend/.test(x))intent='purchases';
-  else if(/(?:pending|unreceived|not received|outstanding|owed|owe us).*?(?:aggregator|zomato|swiggy)|(?:aggregator|zomato|swiggy).*?(?:pending|unreceived|not received|owe us)/.test(x))intent='pending';
   else if(/payout|settlement|pay us|paid us|zomato.*pay|swiggy.*pay|aggregator.*received|received.*zomato|received.*swiggy|gap|reconcil/.test(x))intent='payout';
   else if(/bank|cash balance|cash flow|cash inflow|cash outflow/.test(x))intent='bank';
   else if(/best|top|highest|lowest|worst|perform|sales|revenue|orders|outlet did/.test(x))intent='sales';
@@ -44,10 +50,11 @@ function parse(q,d,prior={}){
   else return {error:'I can calculate sales and outlet rankings, Zomato/Swiggy reconciliation, unpaid or overdue vendors, cash scenarios, catering receivables, purchases, petty cash, cash/UPI variances and bank balances. Try asking one of these with a month or outlet.'};
   const follow=!/sales|revenue|payout|settlement|vendor|catering|variance|bank|purchase|petty|audit|data quality|cash flow/.test(x)||/what about|and for|same for|which gap|breakdown|by outlet|each outlet/.test(x);
   
-  let period=month??(follow&&prior.month?prior.month: undefined)??(['vendors','cash_scenario','catering','audit','purchases','pending'].includes(intent)?'all':'2026-11');
+  const retain=follow&&(prior.intent===intent||(intent==='cash_scenario'&&prior.intent==='vendors'));
+  let period=month??(retain&&prior.month?prior.month: undefined)??(['vendors','cash_scenario','catering','audit','purchases','pending'].includes(intent)?'all':'2026-11');
   if(period!=='all'&&(period<'2026-09'||period>'2026-11'))return {error:'No data for '+monthName(period)+'. I only have September–November 2026, ending 30 November.'};
-  return {intent,month:period,outlet:outlet??(follow?prior.outlet:undefined),aggregator:aggregator??(intent==='payout'&&follow?prior.aggregator:undefined),channel:channel??(intent==='sales'&&follow?prior.channel:undefined),
-    overdue:/overdue/.test(x)||(follow&&prior.overdue),scenario:intent==='cash_scenario',breakdown:/each outlet|by outlet|per outlet|biggest|largest gap|outlet-wise|outlet wise|breakdown/.test(x)||(follow&&prior.breakdown),lowest:/lowest|worst/.test(x),orders:/\borders\b/.test(x)&&!/sales/.test(x)};
+  return {intent,month:period,outlet:outlet??(retain&&!/all outlets|all locations|company wide|chain wide/.test(x)?prior.outlet:undefined),aggregator:aggregator??((intent==='payout'||intent==='pending')&&retain?prior.aggregator:undefined),channel:channel??(intent==='sales'&&retain?prior.channel:undefined),
+    overdue:/overdue/.test(x)||(retain&&prior.overdue&&!/all outstanding|all vendors|all unpaid/.test(x)),scenario:intent==='cash_scenario',breakdown:/each outlet|by outlet|per outlet|biggest|largest gap|outlet-wise|outlet wise|breakdown/.test(x)||(retain&&prior.breakdown),salesRank:/best|top|highest|lowest|worst|perform|outlet did/.test(x)||(retain&&prior.salesRank),byChannel:/by channel|each channel|channel wise|channel-wise|sales mix|breakdown.*channel/.test(x)||(retain&&prior.byChannel),lowest:/lowest|worst/.test(x),orders:/\borders\b/.test(x)&&!/sales/.test(x)};
 }
 function result(ctx,headline,lines,sources,table=[],metrics={}){
   return {ok:true,headline,lines,table,sources:sources.map(s=>({...s,label:sourceText(s)})),metrics,context:ctx};
@@ -58,19 +65,32 @@ export function formatAnswer(a,maxRows=50){
 }
 const deduct=r=>sum([r],v=>v.commission+v.commission_gst+v.penalty+v.ads+v.tds);
 // Ingestion links strict UTR suffix/ref matches to opaque row keys; no identifiers retained.
+const indexCache=new WeakMap();
+export function prepareIndexes(d){
+  if(indexCache.has(d))return indexCache.get(d);
+  const salesByOutletChannel=new Map(),bankByLink=new Map(),aggregatorBank=[];
+  for(const r of d.sales){const key=r.outlet+'|'+r.channel;if(!salesByOutletChannel.has(key))salesByOutletChannel.set(key,[]);salesByOutletChannel.get(key).push(r);}
+  for(const b of d.bank)if(b.cr>0){
+    if(b.aggregator)aggregatorBank.push(b);
+    for(const key of b.link_keys){if(!bankByLink.has(key))bankByLink.set(key,[]);bankByLink.get(key).push(b);}
+  }
+  const index={salesByOutletChannel,bankByLink,aggregatorBank};indexCache.set(d,index);return index;
+}
 export function matchBank(d,r){
   if(!r.link_key)return [];
-  return d.bank.filter(b=>b.cr>0&&b.link_keys.includes(r.link_key));
+  return prepareIndexes(d).bankByLink.get(r.link_key)??[];
 }
 export function reconcile(d,month,aggregator,outlet){
+  const index=prepareIndexes(d);
   const selected=d.settlements.filter(r=>(!aggregator||r.aggregator===aggregator)&&(!outlet||r.outlet===outlet));
+  const links=new Set(selected.map(r=>r.link_key).filter(Boolean));
   const cohort=filtered(selected,month,'date');
   const sales=filtered(d.sales.filter(r=>(aggregator?r.channel===aggregator:['Zomato','Swiggy'].includes(r.channel))&&(!outlet||r.outlet===outlet)),month);
-  const cohortSales=cohort.flatMap(r=>d.sales.filter(s=>s.channel===r.aggregator&&s.outlet===r.outlet&&s.date>=r.start&&s.date<=r.end));
+  const cohortSales=cohort.flatMap(r=>(index.salesByOutletChannel.get(r.outlet+'|'+r.aggregator)??[]).filter(s=>s.date>=r.start&&s.date<=r.end));
   const bankRows=cohort.flatMap(r=>matchBank(d,r));
   const exceptions=cohort.filter(r=>r.received!==null&&(matchBank(d,r).length!==1||sum(matchBank(d,r),'cr')!==r.received));
-  const actualBank=filtered(d.bank.filter(b=>b.cr>0&& (aggregator?b.aggregator===aggregator:!!b.aggregator)&&(!outlet||selected.some(r=>r.link_key&&b.link_keys.includes(r.link_key)))),month);
-  const unmatchedActual=actualBank.filter(b=>!selected.some(r=>r.link_key&&b.link_keys.includes(r.link_key)));
+  const actualBank=filtered(index.aggregatorBank.filter(b=>(aggregator?b.aggregator===aggregator:!!b.aggregator)&&(!outlet||b.link_keys.some(k=>links.has(k)))),month);
+  const unmatchedActual=actualBank.filter(b=>!b.link_keys.some(k=>links.has(k)));
   return {sales,cohort,cohortSales,bankRows,actualBank,exceptions,unmatchedActual,salesNet:sum(sales,'net'),cohortNet:sum(cohort,'net'),cohortPOS:sum(cohortSales,'net'),deductions:sum(cohort,deduct),expected:sum(cohort,'expected'),received:sum(cohort,'received'),bankReceived:sum(actualBank,'cr'),matchedBank:sum(bankRows,'cr'),short:sum(cohort.filter(r=>r.received!==null),r=>r.expected-r.received),missing:sum(cohort.filter(r=>r.received===null),'expected')};
 }
 export function answer(question,d,previous={}){
@@ -103,8 +123,11 @@ export function answer(question,d,previous={}){
     // Due date strictly earlier than snapshot, not today's date. Invoice snapshot does not reconstruct historical payment dates.
     if(month!=='all'&&month!=='2026-11')return {ok:false,headline:'Vendor balances are a 30 November snapshot; the workbook cannot reliably reconstruct earlier month-end balances. Ask for outstanding or overdue as of 30 November.',context:previous,sources:[],table:[],lines:[]};
     const open=scope(d.purchases).filter(r=>r.balance>0), overdue=open.filter(r=>r.due<d.meta.end);
-    const payOverdue=p.overdue||!question.toLowerCase().includes('all outstanding');
-    const subset=p.overdue||(p.scenario&&payOverdue)?overdue:open;
+    const words=question.toLowerCase();
+    const explicitlyAll=/all outstanding|all vendors|all unpaid/.test(words);
+    const refersToAll=previous.intent==='vendors'&&!previous.overdue&&/pay.*them/.test(words)&&!/overdue/.test(words);
+    const payOverdue=!explicitlyAll&&!refersToAll;
+    const subset=(p.scenario?payOverdue:p.overdue)?overdue:open;
     const masters=new Map(d.vendors.map(v=>[v.id,v]));
     const ranked=rank(subset,'vendor','balance');
     const table=ranked.map(r=>[masters.get(r.name)?.name??r.name,r.name,inr(r.amount),String(subset.filter(i=>i.vendor===r.name).length)]);
@@ -112,17 +135,17 @@ export function answer(question,d,previous={}){
     const lines=['As of '+d.meta.end+(outlet?' · '+outlet:'')+': '+inr(total)+' outstanding across '+new Set(open.map(r=>r.vendor)).size+' vendors and '+open.length+' invoices. Overdue: '+inr(late)+' across '+new Set(overdue.map(r=>r.vendor)).size+' vendors; not yet overdue: '+inr(total-late)+'.','Due date before 30 Nov = overdue. Unpaid and partially paid invoices included; no double-counting of vendor-name variants.'];
     const payment=payOverdue?late:total;
     if(p.scenario)lines.push('If all '+(payOverdue?'overdue':'outstanding')+' invoices in scope are paid: '+inr(closing)+' closing bank − '+inr(payment)+' = '+inr(closing-payment)+' hypothetical bank cash. Assumes no other receipts/payments after 30 Nov; this is not a live December forecast.');
-    lines.push('Columns: vendor | ID | '+(p.overdue||(p.scenario&&payOverdue)?'overdue':'outstanding')+' | invoice count. Sorted largest first.');
-    return result(p,p.scenario?'Overdue vendor cash scenario':'Vendor '+(p.overdue?'overdue balances':'outstanding balances'),lines,[rowsRef('Purchase invoices',open),rowsRef('Vendors',ranked.map(x=>masters.get(x.name)).filter(Boolean)),...(p.scenario?[rowsRef('Bank statement',[d.bank.at(-1)])]:[])],table,{outstanding:total,overdue:late,closing,afterPayment:closing-payment,vendors:new Set(open.map(r=>r.vendor)).size});
+    lines.push('Columns: vendor | ID | '+((p.scenario?payOverdue:p.overdue)?'overdue':'outstanding')+' | invoice count. Sorted largest first.');
+    return result(p,p.scenario?(payOverdue?'Overdue':'Outstanding')+' vendor cash scenario':'Vendor '+(p.overdue?'overdue balances':'outstanding balances'),lines,[rowsRef('Purchase invoices',open),rowsRef('Vendors',ranked.map(x=>masters.get(x.name)).filter(Boolean)),...(p.scenario?[rowsRef('Bank statement',[d.bank.at(-1)])]:[])],table,{outstanding:total,overdue:late,closing,afterPayment:closing-payment,vendors:new Set(open.map(r=>r.vendor)).size});
   }
   if(intent==='sales'){
     const rs=filtered(scope(d.sales),month).filter(r=>!channel||r.channel===channel);
     if(!rs.length)return {ok:false,headline:'No matching sales rows for that outlet/channel and period.',context:previous,sources:[],lines:[],table:[]};
     const metric=p.orders?'orders':'net', fmt=p.orders?n=>n.toLocaleString('en-IN'):inr;
-    const ranking=rank(rs,'outlet',metric);if(p.lowest)ranking.reverse();
+    const ranking=rank(rs,p.byChannel?'channel':'outlet',metric);if(p.lowest)ranking.reverse();
     const leader=ranking[0],total=sum(rs,metric);
-    return result(p,(outlet||leader.name)+(outlet?' — ':' '+(p.lowest?'had the lowest':'performed best by')+' ')+(p.orders?'order count':'net sales')+' · '+period,
-      ['Total '+(channel?channel+' ':'')+(p.orders?'orders':'net sales')+': '+fmt(total)+'. '+(outlet?'':leader.name+' leads this ranking with '+fmt(leader.amount)+' ('+(100*leader.amount/total).toFixed(1)+'% of scoped total).'),'Net sales = gross − discounts − loyalty, excluding GST; not profit. Columns: outlet | '+(p.orders?'orders':'net sales')+'.'],
+    return result(p,(p.salesRank&&!outlet?leader.name+' '+(p.lowest?'had the lowest':'performed best by')+' ':outlet?outlet+' — ':'Total ')+(p.orders?'order count':'net sales')+' · '+period,
+      ['Total '+(channel?channel+' ':'')+(p.orders?'orders':'net sales')+': '+fmt(total)+'. '+(outlet&&!p.byChannel?'':leader.name+' '+(p.lowest?'ranks lowest':'leads this ranking')+' with '+fmt(leader.amount)+' ('+(100*leader.amount/total).toFixed(1)+'% of scoped total).'),'Net sales = gross − discounts − loyalty, excluding GST; not profit. Columns: '+(p.byChannel?'channel':'outlet')+' | '+(p.orders?'orders':'net sales')+'.'],
       [rowsRef('Daily sales',rs)],ranking.map(r=>[r.name,fmt(r.amount)]),{total,leader:leader.name,leaderAmount:leader.amount});
   }
   if(intent==='bank'){

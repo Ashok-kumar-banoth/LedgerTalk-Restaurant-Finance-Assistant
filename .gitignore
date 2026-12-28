@@ -6,3 +6,6 @@ dist/
 __pycache__/
 *.pyc
 data/finance.json
+.wrangler/
+.dev.vars
+.dev.vars.*
